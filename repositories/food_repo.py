@@ -1,0 +1,42 @@
+from sqlalchemy.orm import Session
+from typing import Optional, Any
+from entities.food_analysis import FoodAnalysis
+from models.schemas import FoodAnalysisDTO
+
+def save_food_analysis(
+    db: Session,
+    filename: str,
+    mime_type: str,
+    size_bytes: int,
+    # ...existing code...
+    llm_json: Optional[Any],
+    input_tokens: int,
+    output_tokens: int,
+    total_tokens: int,
+) -> FoodAnalysisDTO:
+    rec = FoodAnalysis(
+        filename = filename,
+        mime_type = mime_type,
+        size_bytes = size_bytes,
+        llm_json = llm_json,
+        input_tokens = input_tokens,
+        output_tokens = output_tokens,
+        total_tokens = total_tokens,
+    )
+    
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+def get_food_analysis_by_id(db: Session, record_id: int) -> Optional[FoodAnalysisDTO]:
+    return db.query(FoodAnalysis).filter(FoodAnalysis.id == record_id).first()
+
+def list_food_analyses(db: Session, limit: int = 50, offset: int = 0):
+    return (
+        db.query(FoodAnalysis)
+        .order_by(FoodAnalysis.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
