@@ -8,6 +8,7 @@ from utils.hashing import sha256_bytes
 from models.schemas import AnalyzeFoodResponseDTO
 from repositories.food_repo import save_food_analysis
 from services.gemini_service import call_gemini_with_image, parse_gemini
+from utils.resize_image import resize_image
 
 router = APIRouter()
 
@@ -25,7 +26,9 @@ async def analyze_food(
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Please upload a valid image file")
 
-    image_bytes = await file.read()
+    # Resize image before reading bytes
+    resized_image_buf = resize_image(file)
+    image_bytes = resized_image_buf.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Empty file uploaded")
 
