@@ -3,8 +3,6 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from db import get_db
-from utils.security import verify_api_key
-from utils.hashing import sha256_bytes
 from models.schemas import AnalyzeFoodResponseDTO
 from repositories.food_repo import save_food_analysis
 from services.gemini_service import call_gemini_with_image, parse_gemini
@@ -19,18 +17,29 @@ router = APIRouter()
 )
 async def analyze_food(
     file: UploadFile = File(...),
-    _: bool = Depends(verify_api_key),  # ✅ Enforce API key via x-api-key header
     db: Session = Depends(get_db),
 ):
     # Validate file
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Please upload a valid image file")
 
-    # Resize image before reading bytes
+    # Resize image before reading bytes and save to uploads folder
+    import os
+    from datetime import datetime
     resized_image_buf = resize_image(file)
     image_bytes = resized_image_buf.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Empty file uploaded")
+
+    # Save resized image to uploads folder
+    uploads_dir = os.path.join(os.path.dirname(__file__), '..', 'uploads')
+    os.makedirs(uploads_dir, exist_ok=True)
+    timestamp = datetime.utcnow().strftime('%Y%m%d%H%M%S%f')
+    ext = os.path.splitext(file.filename)[1] or '.png'
+    saved_filename = f"{timestamp}{ext}"
+    file_path = os.path.abspath(os.path.join(uploads_dir, saved_filename))
+    with open(file_path, 'wb') as f:
+        f.write(image_bytes)
 
     # Call Gemini service
     try:
@@ -47,6 +56,7 @@ async def analyze_food(
     rec = save_food_analysis(
         db,
         filename=file.filename or "upload",
+        file_path=file_path,
         mime_type=file.content_type,
         size_bytes=len(image_bytes),
         llm_json=json_obj,

@@ -6,9 +6,9 @@ from models.schemas import FoodAnalysisDTO
 def save_food_analysis(
     db: Session,
     filename: str,
+    file_path: str,
     mime_type: str,
     size_bytes: int,
-    # ...existing code...
     llm_json: Optional[Any],
     input_tokens: int,
     output_tokens: int,
@@ -16,6 +16,7 @@ def save_food_analysis(
 ) -> FoodAnalysisDTO:
     rec = FoodAnalysis(
         filename = filename,
+        file_path = file_path,
         mime_type = mime_type,
         size_bytes = size_bytes,
         llm_json = llm_json,
