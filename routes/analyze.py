@@ -1,6 +1,11 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
+
+import uuid
+from config import UPLOADS_DIR
+import os
+import json
 
 from db import get_db
 from models.schemas import AnalyzeFoodResponseDTO
@@ -17,33 +22,43 @@ router = APIRouter()
 )
 async def analyze_food(
     file: UploadFile = File(...),
+    food_name: str = Form(""),
     db: Session = Depends(get_db),
 ):
     # Validate file
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Please upload a valid image file")
 
-    # Resize image before reading bytes and save to uploads folder
-    import os
-    from datetime import datetime
+    # Resize image before reading bytes
     resized_image_buf = resize_image(file)
+    if resized_image_buf is None:
+        raise HTTPException(status_code=400, detail="Image resizing failed")
     image_bytes = resized_image_buf.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Empty file uploaded")
 
-    # Save resized image to uploads folder
-    uploads_dir = os.path.join(os.path.dirname(__file__), '..', 'uploads')
-    os.makedirs(uploads_dir, exist_ok=True)
-    timestamp = datetime.utcnow().strftime('%Y%m%d%H%M%S%f')
-    ext = os.path.splitext(file.filename)[1] or '.png'
-    saved_filename = f"{timestamp}{ext}"
-    file_path = os.path.abspath(os.path.join(uploads_dir, saved_filename))
-    with open(file_path, 'wb') as f:
+    # Generate GUID and filenames
+    guid = str(uuid.uuid4())
+    original_filename = file.filename
+    ext = os.path.splitext(original_filename)[1] or '.png'
+    guid_filename = f"{guid}{ext}"
+
+    # Ensure uploads folder exists
+    os.makedirs(UPLOADS_DIR, exist_ok=True)
+
+    # Save the file with the GUID filename
+    guid_file_path = os.path.join(UPLOADS_DIR, guid_filename)
+    with open(guid_file_path, "wb") as f:
         f.write(image_bytes)
+
+    # Add food_name to prompt if provided
+    gemini_prompt_kwargs = {}
+    if food_name and food_name.strip():
+        gemini_prompt_kwargs['food_name'] = food_name.strip()
 
     # Call Gemini service
     try:
-        gemini_raw = await call_gemini_with_image(image_bytes, file.content_type)
+        gemini_raw = await call_gemini_with_image(image_bytes, file.content_type, **gemini_prompt_kwargs)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -53,26 +68,26 @@ async def analyze_food(
         raise HTTPException(status_code=502, detail="No valid JSON returned by Gemini")
 
     # Persist to DB
+    food_name_db = food_name.strip() if food_name and food_name.strip() else None
     rec = save_food_analysis(
         db,
-        filename=file.filename or "upload",
-        file_path=file_path,
+        guid=guid,
+        food_name=food_name_db,
+        actual_filename=original_filename,
+        file_path=guid_filename,  # Only the GUID filename
         mime_type=file.content_type,
         size_bytes=len(image_bytes),
-        llm_json=json_obj,
+        llm_json=json.dumps(json_obj),  # Store JSON as string
         input_tokens=usage["input_tokens"],
         output_tokens=usage["output_tokens"],
         total_tokens=usage["total_tokens"],
     )
 
-    # Prepare response DTO
-    dto = AnalyzeFoodResponseDTO(
-        text="",
-        data_json=json_obj,
-        token_usage=usage
-    )
-
+    # Return only the JSON data (no token_usage) in the response
     return JSONResponse(
-        content=dto.dict(),
+        content={
+            "text": "",
+            "data_json": json_obj
+        },
         headers={"X-Record-Id": str(rec.id)}  # Optional: record ID in header
     )

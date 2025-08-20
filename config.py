@@ -1,6 +1,9 @@
 import os
 from dotenv import load_dotenv
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOADS_DIR = os.path.join(BASE_DIR, 'uploads')
+
 load_dotenv()
 
 ANDROID_API_KEY = os.getenv("MY_ANDROID_API_KEY")

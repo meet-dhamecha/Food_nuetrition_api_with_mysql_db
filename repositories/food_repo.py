@@ -5,17 +5,21 @@ from models.schemas import FoodAnalysisDTO
 
 def save_food_analysis(
     db: Session,
-    filename: str,
+    guid: str,
+    actual_filename: str,
     file_path: str,
     mime_type: str,
     size_bytes: int,
-    llm_json: Optional[Any],
-    input_tokens: int,
-    output_tokens: int,
-    total_tokens: int,
+    llm_json: Optional[Any] = None,
+    food_name: str = None,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    total_tokens: int = 0,
 ) -> FoodAnalysisDTO:
     rec = FoodAnalysis(
-        filename = filename,
+        guid = guid,
+        food_name = food_name,
+        actual_filename = actual_filename,
         file_path = file_path,
         mime_type = mime_type,
         size_bytes = size_bytes,

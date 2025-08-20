@@ -17,7 +17,7 @@ PROMPT = (
     '"fat_g":0,"fiber_g":0,"sugar_g":0,"sodium_mg":0,"cholesterol_mg":0},"best_meal_time":""}]}'
 )
 
-def _b64(data: bytes) -> str:
+def _b64(data: bytes) -> str:   
     return base64.b64encode(data).decode("utf-8")
 
 def _extract_text(resp: Dict[str, Any]) -> str:
@@ -46,13 +46,22 @@ def _extract_usage(resp: Dict[str, Any]) -> Tuple[int, int, int]:
         int(meta.get("totalTokenCount", 0)),
     )
 
-async def call_gemini_with_image(image_bytes: bytes, mime_type: str) -> Dict[str, Any]:
-    
+async def call_gemini_with_image(image_bytes: bytes, mime_type: str, food_name: str = None) -> Dict[str, Any]:
+    # Add food_name to the prompt only if provided and not empty
+    if food_name and food_name.strip():
+        prompt = (
+        f"User hint: The food or dish in the image is likely '{food_name.strip()}'. "
+        "Use this information to improve your recognition and nutrition analysis.\n"
+        + PROMPT
+    )
+    else:
+        prompt = PROMPT
+
     payload = {
         "contents": [
             {
                 "parts": [
-                    {"text": PROMPT},
+                    {"text": prompt},
                     {"inline_data": {"mime_type": mime_type, "data": _b64(image_bytes)}},
                 ]
             }
