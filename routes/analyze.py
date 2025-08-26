@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form, Request
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form, Request, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import text
+from datetime import date
 
 import uuid
 from config import UPLOADS_DIR
@@ -19,33 +20,54 @@ router = APIRouter(tags=["Analyze"], dependencies=[Depends(verify_api_key)])
 
 @router.get(
     "/analyze-food",
-    summary="Get food analysis records for a device",
+    summary="Get food analysis records for a device (paginated, date range)",
 )
 
 def get_food_analysis(
-    device_id: str,
+    device_id: str = Query(..., description="Device ID"),
+    page: int = Query(1, ge=1, description="Page number"),
+    start_date: date = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: date = Query(None, description="End date (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
     request: Request = None,
 ):
     if not device_id or not device_id.strip():
         raise HTTPException(status_code=400, detail="device_id is required")
-    
+
     device_exists = db.execute(
         text("SELECT 1 FROM user WHERE device_id = :device_id LIMIT 1"),
         {"device_id": device_id}
     ).first() is not None
     if not device_exists:
         raise HTTPException(status_code=404, detail="User does not exist")
-    
-    records = db.execute(
-        text("SELECT file_path, llm_json, created_at FROM food_analyses WHERE device_id = :device_id ORDER BY created_at DESC"),
-        {"device_id": device_id}
-    ).fetchall()
 
-    # Build full image URL
+    page_size = 10
+    offset = (page - 1) * page_size
+
+    # Build date filter
+    date_filter = ""
+    params = {"device_id": device_id, "limit": page_size, "offset": offset}
+    if start_date:
+        date_filter += " AND created_at >= :start_date"
+        params["start_date"] = start_date
+    if end_date:
+        date_filter += " AND created_at <= :end_date"
+        params["end_date"] = end_date
+
+    query = f"""
+        SELECT file_path, llm_json, created_at
+        FROM food_analyses
+        WHERE device_id = :device_id
+        {date_filter}
+        ORDER BY created_at DESC
+        LIMIT :limit OFFSET :offset
+    """
+
+    records = db.execute(text(query), params).fetchall()
+
     base_url = str(request.base_url).rstrip("/")
     image_url_prefix = f"{base_url}/uploads"
-    
+
     result = []
     for row in records:
         file_path, llm_json, created_at = row
@@ -56,8 +78,12 @@ def get_food_analysis(
             "created_at": created_at,
         })
 
-    return result
-
+    return {
+        "page": page,
+        "page_size": page_size,
+        "records": result
+    }
+    
 @router.post(
     "/analyze-food",
     response_model=AnalyzeFoodResponseDTO,
