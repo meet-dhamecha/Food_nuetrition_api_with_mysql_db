@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -16,6 +16,47 @@ from utils.resize_image import resize_image
 from utils.security import verify_api_key
 
 router = APIRouter(tags=["Analyze"], dependencies=[Depends(verify_api_key)])
+
+@router.get(
+    "/analyze-food",
+    summary="Get food analysis records for a device",
+)
+
+def get_food_analysis(
+    device_id: str,
+    db: Session = Depends(get_db),
+    request: Request = None,
+):
+    if not device_id or not device_id.strip():
+        raise HTTPException(status_code=400, detail="device_id is required")
+    
+    device_exists = db.execute(
+        text("SELECT 1 FROM user WHERE device_id = :device_id LIMIT 1"),
+        {"device_id": device_id}
+    ).first() is not None
+    if not device_exists:
+        raise HTTPException(status_code=404, detail="User does not exist")
+    
+    records = db.execute(
+        text("SELECT file_path, llm_json, created_at FROM food_analyses WHERE device_id = :device_id ORDER BY created_at DESC"),
+        {"device_id": device_id}
+    ).fetchall()
+
+    # Build full image URL
+    base_url = str(request.base_url).rstrip("/")
+    image_url_prefix = f"{base_url}/uploads"
+    
+    result = []
+    for row in records:
+        file_path, llm_json, created_at = row
+        image_url = f"{image_url_prefix}/{file_path}"
+        result.append({
+            "image_url": image_url,
+            "llm_json": llm_json,
+            "created_at": created_at,
+        })
+
+    return result
 
 @router.post(
     "/analyze-food",
