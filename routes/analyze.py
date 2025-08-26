@@ -72,9 +72,14 @@ def get_food_analysis(
     for row in records:
         file_path, llm_json, created_at = row
         image_url = f"{image_url_prefix}/{file_path}"
+
+        try:
+            llm_json_obj = json.loads(llm_json) if llm_json else None
+        except Exception:
+            llm_json_obj = llm_json  # Fallback to raw string if parsing fails
         result.append({
             "image_url": image_url,
-            "llm_json": llm_json,
+            "llm_json": llm_json_obj,
             "created_at": created_at,
         })
 

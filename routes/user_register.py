@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from db import get_db
 from utils.security import verify_api_key
@@ -13,4 +14,13 @@ def user_register(
     payload: UserRegisterRequest,
     db: Session = Depends(get_db),
 ):
+    # Check if device_id already exists
+    device_exists = db.execute(
+        text("SELECT 1 FROM user WHERE device_id = :device_id LIMIT 1"),
+        {"device_id": payload.device_id}
+    ).first() is not None
+
+    if device_exists:
+        raise HTTPException(status_code=400, detail="User already exists")
+
     return register_user_and_device(db, payload)
