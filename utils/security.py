@@ -1,12 +1,14 @@
-from fastapi import Header, HTTPException
+from fastapi import Security, HTTPException, status
+from fastapi.security.api_key import APIKeyHeader
+import os
 
-# Your secret API key
-API_KEY = "super_secret_1234!$@#_teampoine_2025"
+API_KEY = os.getenv("MY_ANDROID_API_KEY", "super_secret_1234!$@#_teampoine_2025")
+API_KEY_NAME = "x-api-key"
+api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
 
-def verify_api_key(x_api_key: str = Header(..., alias="x-api-key")) -> bool:
-    """
-    Verify the API key passed in the 'x-api-key' header.
-    """
-    if x_api_key != API_KEY:
-        raise HTTPException(status_code=403, detail="Invalid API key")
-    return True
+async def verify_api_key(api_key: str = Security(api_key_header)):
+    if api_key != API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing API Key",
+        )

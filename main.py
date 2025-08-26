@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from db import Base, engine
 from routes import analyze
+from routes import user_register
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="Food Analyzer", version="1.0")
@@ -18,3 +19,4 @@ Base.metadata.create_all(bind=engine)
 
 # Routers
 app.include_router(analyze.router, prefix="/api", tags=["Analyze"])
+app.include_router(user_register.router, prefix="/api")

@@ -12,12 +12,14 @@ def save_food_analysis(
     size_bytes: int,
     llm_json: Optional[Any] = None,
     food_name: str = None,
+    device_id: str = None,
     input_tokens: int = 0,
     output_tokens: int = 0,
     total_tokens: int = 0,
 ) -> FoodAnalysisDTO:
     rec = FoodAnalysis(
         guid = guid,
+        device_id = device_id,
         food_name = food_name,
         actual_filename = actual_filename,
         file_path = file_path,
